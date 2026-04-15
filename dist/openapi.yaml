@@ -1,0 +1,1529 @@
+openapi: 3.1.0
+info:
+  title: taSKedule API
+  version: 1.0.0
+  summary: Request-centric collaboration platform API specification
+  description: >
+    taSKedule 서비스 API 명세입니다.
+    로그인, 요청, 댓글, 프로젝트, 히스토리, 일정, 사용자 관리 흐름을 포함합니다.
+    `/`는 로그인 후 진입 경로이며, 미로그인 사용자는 `/login`으로 이동합니다.
+servers:
+  - url: https://api.taskedule.example.com
+    description: 운영 서버
+  - url: http://localhost:8080
+    description: 로컬 개발 서버
+tags:
+  - name: Auth
+  - name: Dashboard
+  - name: Requests
+  - name: Comments
+  - name: Projects
+  - name: History
+  - name: Calendar
+  - name: Notifications
+  - name: Users
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login with role-aware account context
+      operationId: login
+      security: []
+      description: >
+        로그인 후 토큰과 사용자 정보를 반환합니다.
+        성공 시 프론트는 `/`로 이동합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh access token
+      operationId: refreshToken
+      security: []
+      description: >
+        refresh token으로 access token을 재발급합니다.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Token refreshed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefreshResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout current session
+      operationId: logout
+      description: >
+        현재 로그인 세션을 종료합니다.
+      responses:
+        '204':
+          description: Logged out successfully
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /me:
+    get:
+      tags: [Auth]
+      summary: Get current signed-in user profile
+      operationId: getMe
+      description: >
+        현재 로그인 사용자의 정보를 조회합니다.
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /dashboard/summary:
+    get:
+      tags: [Dashboard]
+      summary: Get dashboard cards and recent activity for the authenticated user
+      operationId: getDashboardSummary
+      description: >
+        로그인 사용자 기준 대시보드 데이터를 반환합니다.
+        관리자 전체 요약은 `/dashboard/admin-summary`를 사용합니다.
+      responses:
+        '200':
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /dashboard/admin-summary:
+    get:
+      tags: [Dashboard]
+      summary: Get admin-wide dashboard summary
+      operationId: getAdminDashboardSummary
+      description: >
+        관리자용 전체 대시보드 데이터를 반환합니다.
+      responses:
+        '200':
+          description: Admin dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDashboardResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+  /requests:
+    get:
+      tags: [Requests]
+      summary: Get sent requests
+      operationId: listSentRequests
+      description: >
+        로그인 사용자가 보낸 요청만 조회합니다.
+        정렬은 기본 정책을 따릅니다.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/DepartmentFilter'
+        - $ref: '#/components/parameters/DueDateFilter'
+        - $ref: '#/components/parameters/SearchQuery'
+      x-default-sort:
+        - field: status
+          order: asc
+        - field: endDate
+          order: asc
+      responses:
+        '200':
+          description: Sent requests
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CollaborationRequest'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+    post:
+      tags: [Requests]
+      summary: Create a new collaboration request
+      operationId: createRequest
+      description: >
+        로그인 사용자를 기준으로 새 요청을 생성합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRequestRequest'
+      responses:
+        '201':
+          description: Request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationRequest'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /requests/{requestId}:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [Requests]
+      summary: Get sent request detail
+      operationId: getSentRequest
+      description: >
+        보낸 요청 상세를 조회합니다.
+      responses:
+        '200':
+          description: Request detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestDetailResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/RequestNotFoundError'
+    patch:
+      tags: [Requests]
+      summary: Update a sent request
+      operationId: updateRequest
+      description: >
+        권한이 있는 경우 보낸 요청을 수정합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRequestRequest'
+      responses:
+        '200':
+          description: Request updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationRequest'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/RequestNotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [Requests]
+      summary: Delete a sent request before acceptance
+      operationId: deleteRequest
+      description: >
+        삭제 가능한 상태의 보낸 요청을 삭제합니다.
+      responses:
+        '204':
+          description: Request deleted
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/RequestNotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+  /received:
+    get:
+      tags: [Requests]
+      summary: Get received requests
+      operationId: listReceivedRequests
+      description: >
+        Returns only requests visible to the authenticated user in their
+        receiver context. In practice this means requests whose target
+        department matches the authenticated user's department or managed team
+        scope, unless the caller is an admin. Explicit sortBy/sortOrder
+        parameters are not defined in the current contract; the endpoint
+        follows the documented default sort policy.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/DepartmentFilter'
+        - $ref: '#/components/parameters/DueDateFilter'
+        - $ref: '#/components/parameters/SearchQuery'
+      x-default-sort:
+        - field: status
+          order: asc
+        - field: endDate
+          order: asc
+      responses:
+        '200':
+          description: Received requests
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CollaborationRequest'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /received/{requestId}:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [Requests]
+      summary: Get received request detail
+      operationId: getReceivedRequest
+      description: >
+        받은 요청 상세를 조회합니다.
+      responses:
+        '200':
+          description: Received request detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestDetailResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/RequestNotFoundError'
+  /requests/{requestId}/comments:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [Comments]
+      summary: List comments for a request
+      operationId: listRequestComments
+      description: >
+        댓글은 request 공통 자원입니다.
+        보낸 요청과 받은 요청 모두 이 경로를 사용합니다.
+      responses:
+        '200':
+          description: Request comments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RequestComment'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/RequestNotFoundError'
+    post:
+      tags: [Comments]
+      summary: Add a comment to a request
+      operationId: createRequestComment
+      description: >
+        요청 댓글을 추가합니다.
+        보낸 요청과 받은 요청 모두 이 경로를 사용합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+      responses:
+        '201':
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestComment'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/RequestNotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /received/{requestId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [Requests]
+      summary: Accept a received request as PM and assign team members
+      operationId: acceptReceivedRequest
+      description: >
+        PM이 받은 요청을 수락하고 팀원을 배정합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptRequestRequest'
+      responses:
+        '200':
+          description: Request accepted and moved to active projects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptRequestResponse'
+        '400':
+          description: Bad request. Acceptance attempted without assigned members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missingAssignedMembers:
+                  value:
+                    code: bad_request
+                    message: assignedMembers is required to accept a request.
+        '403':
+          description: Forbidden. Only PM users can accept received requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                nonPmForbidden:
+                  value:
+                    code: forbidden
+                    message: Only PM users can accept this request.
+        '409':
+          description: Conflict. The request has already been accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                alreadyAccepted:
+                  value:
+                    code: conflict
+                    message: This request has already been accepted.
+        '422':
+          description: Unprocessable entity. The request contains an invalid date range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidDateRange:
+                  value:
+                    code: invalid_date_range
+                    message: endDate must be later than or equal to startDate.
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/RequestNotFoundError'
+  /projects:
+    get:
+      tags: [Projects]
+      summary: Get active and accepted projects
+      operationId: listProjects
+      description: >
+        로그인 사용자가 볼 수 있는 전체 프로젝트를 조회합니다.
+        관리자는 `scope=all` 사용이 가능합니다.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/SearchQuery'
+        - in: query
+          name: scope
+          schema:
+            type: string
+            enum: [mine, all]
+            default: mine
+          description: 관리자는 `all`로 전체 프로젝트를 조회할 수 있습니다.
+      x-default-sort:
+        - field: startDate
+          order: asc
+      responses:
+        '200':
+          description: Project list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Project'
+                  departmentSummary:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DepartmentProjectSummary'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+  /projects/{projectId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Projects]
+      summary: Get project detail
+      operationId: getProject
+      description: >
+        전체 프로젝트 상세를 조회합니다.
+      responses:
+        '200':
+          description: Project detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDetailResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/ProjectNotFoundError'
+  /projects/{projectId}/notes:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Projects]
+      summary: List project progress notes
+      operationId: listProjectNotes
+      description: >
+        프로젝트 노트를 조회합니다.
+      responses:
+        '200':
+          description: Project notes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjectNote'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/ProjectNotFoundError'
+    post:
+      tags: [Projects]
+      summary: Add a progress note to a project
+      operationId: createProjectNote
+      description: >
+        프로젝트 노트를 추가합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectNoteRequest'
+      responses:
+        '201':
+          description: Note created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectNote'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/ProjectNotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /projects/{projectId}/complete:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [Projects]
+      summary: Mark a project as completed
+      operationId: completeProject
+      description: >
+        권한이 있는 경우 프로젝트를 완료 처리합니다.
+      responses:
+        '200':
+          description: Project moved to history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletedProject'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/ProjectNotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+  /history:
+    get:
+      tags: [History]
+      summary: Get completed project history
+      operationId: listHistory
+      description: >
+        완료된 프로젝트 히스토리를 조회합니다.
+        관리자는 전체 범위를 조회할 수 있습니다.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/SearchQuery'
+        - in: query
+          name: period
+          schema:
+            type: string
+            enum: [3m, 6m, 1y, all]
+        - in: query
+          name: role
+          schema:
+            type: string
+            enum: [requester, collaborator]
+        - in: query
+          name: department
+          schema:
+            type: string
+      x-default-sort:
+        - field: completedAt
+          order: desc
+      responses:
+        '200':
+          description: History list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CompletedProject'
+                  departmentSummary:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DepartmentHistorySummary'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /history/{projectId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [History]
+      summary: Get completed project detail
+      operationId: getHistoryProject
+      description: >
+        완료된 프로젝트 상세를 조회합니다.
+      responses:
+        '200':
+          description: Completed project detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletedProject'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/ProjectNotFoundError'
+  /calendar:
+    get:
+      tags: [Calendar]
+      summary: Get month calendar data with multi-day events
+      operationId: getCalendarMonth
+      description: >
+        로그인 사용자 기준 월간 일정 데이터를 반환합니다.
+      parameters:
+        - in: query
+          name: month
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+            example: '2026-04'
+      responses:
+        '200':
+          description: Calendar month data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarMonthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Get notifications for current user
+      operationId: listNotifications
+      description: >
+        현재 사용자의 알림 목록을 조회합니다.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      x-default-sort:
+        - field: createdAt
+          order: desc
+      responses:
+        '200':
+          description: Notification list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /users:
+    get:
+      tags: [Users]
+      summary: Get admin-managed employee and PM users
+      operationId: listUsers
+      description: >
+        관리자용 사용자 목록 조회 API입니다.
+      parameters:
+        - $ref: '#/components/parameters/SearchQuery'
+        - in: query
+          name: role
+          schema:
+            type: string
+            enum: [employee, pm]
+        - $ref: '#/components/parameters/Page'
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 5
+          description: 사용자 관리는 기본 pageSize 5를 사용합니다.
+      x-default-sort:
+        - field: name
+          order: asc
+      responses:
+        '200':
+          description: User list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+    post:
+      tags: [Users]
+      summary: Create a new employee or PM account
+      operationId: createUser
+      description: >
+        관리자용 사용자 생성 API입니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    patch:
+      tags: [Users]
+      summary: Update managed user information
+      operationId: updateUser
+      description: >
+        관리자용 사용자 수정 API입니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/UserNotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [Users]
+      summary: Delete a managed user
+      operationId: deleteUser
+      description: >
+        관리자용 사용자 삭제 API입니다.
+      responses:
+        '204':
+          description: User deleted
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/UserNotFoundError'
+components:
+  responses:
+    BadRequestError:
+      description: 잘못된 요청입니다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            default:
+              value:
+                code: bad_request
+                message: The request payload is invalid.
+    UnauthorizedError:
+      description: 인증이 필요합니다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            default:
+              value:
+                code: unauthorized
+                message: Authentication is required.
+    ForbiddenError:
+      description: 권한이 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            default:
+              value:
+                code: forbidden
+                message: You do not have permission to perform this action.
+    ConflictError:
+      description: 현재 상태와 충돌합니다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            default:
+              value:
+                code: conflict
+                message: The request conflicts with the current resource state.
+    ValidationError:
+      description: 입력 검증에 실패했습니다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            default:
+              value:
+                code: validation_error
+                message: One or more fields failed validation.
+    RequestNotFoundError:
+      description: 요청을 찾을 수 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            default:
+              value:
+                code: request_not_found
+                message: The requested request resource was not found.
+    ProjectNotFoundError:
+      description: 프로젝트를 찾을 수 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            default:
+              value:
+                code: project_not_found
+                message: The requested project resource was not found.
+    UserNotFoundError:
+      description: 사용자를 찾을 수 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            default:
+              value:
+                code: user_not_found
+                message: The requested user resource was not found.
+  parameters:
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema:
+        type: string
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      description: 기본값은 1입니다.
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+      description: 기본값은 10, 최대값은 100입니다.
+    StatusFilter:
+      name: status
+      in: query
+      schema:
+        type: string
+        enum: [requested, accepted]
+    DepartmentFilter:
+      name: department
+      in: query
+      schema:
+        type: string
+    DueDateFilter:
+      name: dueDate
+      in: query
+      schema:
+        type: string
+        format: date
+    SearchQuery:
+      name: q
+      in: query
+      schema:
+        type: string
+  schemas:
+    LoginRequest:
+      type: object
+      required: [identifier, password, role]
+      properties:
+        identifier:
+          type: string
+          description: 사번 또는 이메일
+        password:
+          type: string
+        role:
+          type: string
+          enum: [employee, pm, admin]
+        rememberLogin:
+          type: boolean
+          default: true
+    LoginResponse:
+      type: object
+      required: [accessToken, user]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        user:
+          $ref: '#/components/schemas/UserProfile'
+    RefreshTokenRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          description: 쿠키 사용 시 생략할 수 있습니다.
+    TokenRefreshResponse:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+    UserProfile:
+      type: object
+      required: [id, name, email, employeeId, role]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        department:
+          type: string
+        job:
+          type: string
+        departmentJob:
+          type: string
+          readOnly: true
+          description: 부서와 직무를 합친 표시용 값입니다.
+        employeeId:
+          type: string
+        role:
+          type: string
+          enum: [employee, pm, admin]
+    CollaborationRequest:
+      type: object
+      required:
+        - id
+        - title
+        - department
+        - targetDepartment
+        - status
+        - urgency
+        - roleTags
+        - requestedRole
+        - participantCount
+        - startDate
+        - endDate
+        - description
+        - direction
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        department:
+          type: string
+        targetDepartment:
+          type: string
+          readOnly: true
+          description: 서버가 정하는 협업 대상 부서입니다.
+        status:
+          type: string
+          enum: [requested, accepted]
+        urgency:
+          type: string
+          enum: [low, medium, high, critical]
+        roleTags:
+          type: array
+          items:
+            type: string
+        requestedRole:
+          type: string
+          enum: [requester, collaborator]
+          description: 요청 문맥의 역할 값입니다.
+        participantCount:
+          type: integer
+          minimum: 1
+        startDate:
+          type: string
+          format: date-time
+          example: '2026-04-15T14:00:00+09:00'
+        endDate:
+          type: string
+          format: date-time
+          example: '2026-04-21T18:00:00+09:00'
+        durationDays:
+          type: integer
+          readOnly: true
+          description: 서버가 시작일과 종료일로 계산합니다.
+        description:
+          type: string
+        direction:
+          type: string
+          enum: [sent, received]
+        assignedMembers:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMember'
+    TeamMember:
+      type: object
+      required: [id, name, job, department, roleType, email, employeeId]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        job:
+          type: string
+        department:
+          type: string
+        roleType:
+          type: string
+          enum: [employee, pm, admin]
+        email:
+          type: string
+          format: email
+        employeeId:
+          type: string
+    RequestComment:
+      type: object
+      required: [id, author, text, time]
+      properties:
+        id:
+          type: string
+        author:
+          type: string
+        dept:
+          type: string
+        job:
+          type: string
+        roleType:
+          type: string
+        email:
+          type: string
+          format: email
+        employeeId:
+          type: string
+        text:
+          type: string
+        time:
+          type: string
+    Project:
+      type: object
+      required: [id, title, department, projectRole, participantCount, startDate, endDate, description, progressStatus]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        department:
+          type: string
+        projectRole:
+          type: string
+          description: 프로젝트 문맥의 역할 값입니다.
+        participantCount:
+          type: integer
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        description:
+          type: string
+        progressStatus:
+          type: string
+          enum: [accepted, in_progress]
+          description: accepted 또는 in_progress 상태입니다.
+    CompletedProject:
+      allOf:
+        - $ref: '#/components/schemas/Project'
+        - type: object
+          required: [progressStatus]
+          properties:
+            progressStatus:
+              type: string
+              enum: [completed]
+    ProjectNote:
+      type: object
+      required: [id, author, time, note]
+      properties:
+        id:
+          type: string
+        author:
+          type: string
+        time:
+          type: string
+        note:
+          type: string
+    Notification:
+      type: object
+      required: [id, text, time, to]
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+        time:
+          type: string
+        to:
+          type: string
+    CreateRequestRequest:
+      type: object
+      description: >
+        요청 생성용 입력값입니다.
+        targetDepartment와 durationDays는 서버가 계산합니다.
+      required:
+        - title
+        - description
+        - department
+        - urgency
+        - roleTags
+        - participantCount
+        - startDate
+        - endDate
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        department:
+          type: string
+          minLength: 1
+          maxLength: 100
+        urgency:
+          type: string
+          enum: [low, medium, high, critical]
+        roleTags:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        participantCount:
+          type: integer
+          minimum: 1
+          maximum: 50
+        startDate:
+          type: string
+          format: date-time
+          example: '2026-04-15T14:00:00+09:00'
+        endDate:
+          type: string
+          format: date-time
+          example: '2026-04-21T18:00:00+09:00'
+    UpdateRequestRequest:
+      allOf:
+        - $ref: '#/components/schemas/CreateRequestRequest'
+    CreateCommentRequest:
+      type: object
+      required: [text, role]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        role:
+          type: string
+          enum: [employee, pm, admin]
+    AcceptRequestRequest:
+      type: object
+      required: [assignedMembers]
+      properties:
+        assignedMembers:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/TeamMember'
+    AcceptRequestResponse:
+      type: object
+      required: [request, project]
+      properties:
+        request:
+          $ref: '#/components/schemas/CollaborationRequest'
+        project:
+          $ref: '#/components/schemas/Project'
+    CreateProjectNoteRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+    CreateUserRequest:
+      type: object
+      required: [name, email, password, department, job, employeeId, role]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 8
+          maxLength: 100
+        department:
+          type: string
+          minLength: 1
+          maxLength: 100
+        job:
+          type: string
+          minLength: 1
+          maxLength: 100
+        employeeId:
+          type: string
+          pattern: '^[A-Za-z0-9-]{4,20}$'
+        role:
+          type: string
+          enum: [employee, pm]
+    UpdateUserRequest:
+      type: object
+      required: [name, email, department, job, employeeId, role]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 8
+          maxLength: 100
+          description: 비밀번호 변경 시에만 보냅니다.
+        department:
+          type: string
+          minLength: 1
+          maxLength: 100
+        job:
+          type: string
+          minLength: 1
+          maxLength: 100
+        employeeId:
+          type: string
+          pattern: '^[A-Za-z0-9-]{4,20}$'
+        role:
+          type: string
+          enum: [employee, pm]
+    RequestDetailResponse:
+      type: object
+      required: [request, comments]
+      properties:
+        request:
+          $ref: '#/components/schemas/CollaborationRequest'
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequestComment'
+    ProjectDetailResponse:
+      type: object
+      required: [project, request, assignedMembers, comments]
+      properties:
+        project:
+          $ref: '#/components/schemas/Project'
+        request:
+          $ref: '#/components/schemas/CollaborationRequest'
+        assignedMembers:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMember'
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequestComment'
+    DashboardCard:
+      type: object
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+        to:
+          type: string
+    DashboardSummaryResponse:
+      type: object
+      properties:
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardCard'
+        notifications:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        recentRequests:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollaborationRequest'
+    AdminDashboardResponse:
+      type: object
+      properties:
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardCard'
+        recentActivity:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              action:
+                type: string
+              user:
+                type: string
+              department:
+                type: string
+              time:
+                type: string
+              to:
+                type: string
+        departmentStats:
+          type: array
+          items:
+            $ref: '#/components/schemas/DepartmentAdminStat'
+    DepartmentProjectSummary:
+      type: object
+      properties:
+        department:
+          type: string
+        total:
+          type: integer
+        inProgress:
+          type: integer
+        accepted:
+          type: integer
+    DepartmentHistorySummary:
+      type: object
+      properties:
+        department:
+          type: string
+        completed:
+          type: integer
+    DepartmentAdminStat:
+      type: object
+      properties:
+        department:
+          type: string
+        total:
+          type: integer
+        requested:
+          type: integer
+        accepted:
+          type: integer
+        inProgress:
+          type: integer
+        completed:
+          type: integer
+        averageDuration:
+          type: string
+        processingRate:
+          type: string
+    CalendarEvent:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        time:
+          type: string
+        displayType:
+          type: string
+          enum: [multi_day_bar, timed]
+        linkedProjectId:
+          type: string
+    CalendarMonthResponse:
+      type: object
+      properties:
+        month:
+          type: string
+          example: '2026-04'
+        today:
+          type: string
+          format: date
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarEvent'
+        upcomingSchedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarEvent'
+    UserListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserProfile'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+    ErrorResponse:
+      type: object
+      description: 공통 에러 응답 형식입니다.
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalItems:
+          type: integer
+        totalPages:
+          type: integer
